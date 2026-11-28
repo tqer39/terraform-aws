@@ -58,13 +58,15 @@ class DependencyToolsTest(unittest.TestCase):
             (root / '.editorconfig').write_text(
                 'root = true\n\n[docs/**.md]\nindent_style = tab\n\n[{a,b}.txt]\nindent_size = 7\n')
             (root / '.textlintrc.json').write_text('{"rules": {"no-dropping-the-ra": true}}')
+            # 開発者のホームにある markdownlint の設定に結果が左右されないよう、規則を明示する。
+            (root / 'markdownlint.json').write_text('{"default": true}')
 
             def run(*arguments, cwd=REPO):
                 return subprocess.run([shutil.which('node'), *arguments], cwd=cwd,
                                       capture_output=True, text=True, timeout=60)
 
             with self.subTest(tool='markdownlint-cli'):
-                result = run(str(CLI), '.', '--ignore', 'skip/**', cwd=root)
+                result = run(str(CLI), '--config', 'markdownlint.json', '.', '--ignore', 'skip/**', cwd=root)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn('docs/sub/bad.md:3', result.stderr)
                 self.assertNotIn('skip/bad.md', result.stderr)
