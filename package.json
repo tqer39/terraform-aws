@@ -16,7 +16,9 @@
     },
     "micromark-extension-math": {
       "katex": "0.19.1"
-    }
+    },
+    "glob@^13": "14.0.6",
+    "minimatch@^10": "11.0.9"
   },
   "devDependencies": {
     "cspell": "10.4.1",
