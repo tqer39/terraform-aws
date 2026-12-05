@@ -2,8 +2,10 @@
 # cspell:ignore micromark mathHtml cacache minimatch textlintrc lastverified yarnpkg APKINDEX busybox
 
 import io
+import json
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import tarfile
@@ -105,53 +107,106 @@ class DependencyToolsTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.strip(), '[1,["_lastverified"]]')
 
-    def test_renovate_keeps_extracting_with_overridden_tar(self):
+    def test_renovate_apk_datasource_extracts_with_overridden_tar(self):
         # tar 8 は API を作り直した版で、tar ^7 を要求する依存元の一部の経路は動かない。
-        # Renovate が実際に通る経路（apk datasource の extract）だけが 8 系で動くことを確かめる。
+        # Renovate が tar を直接使う唯一の箇所（apk datasource）を、配布物の本体ごとローカル配信で動かす。
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / 'cache').mkdir()
+            index = (b'P:busybox\nV:1.36.1-r0\nU:https://busybox.net/\nt:1700000000\n\n'
+                     b'P:other\nV:2.0.0-r1\n\n')
             with tarfile.open(root / 'APKINDEX.tar.gz', 'w:gz') as archive:
-                for name, content in (('DESCRIPTION', b'desc'), ('APKINDEX', b'P:busybox\nV:1.36.1-r0\n\n'),
-                                      ('sub/other', b'x')):
+                for name, content in (('DESCRIPTION', b'desc'), ('APKINDEX', index),
+                                      ('sub/APKINDEX.sig', b'x')):
                     info = tarfile.TarInfo(name)
                     info.size = len(content)
                     archive.addfile(info, io.BytesIO(content))
-            # Renovate と同じ解決経路の tar を、apk datasource と同じ引数で呼ぶ。
             script = (
-                "const {createRequire} = require('node:module');"
-                "const {readdirSync, readFileSync} = require('node:fs');"
-                "const {basename} = require('node:path');"
-                "const tar = createRequire(require.resolve('renovate/package.json'))('tar');"
+                "const {createServer} = require('node:http');"
+                "const {readFileSync} = require('node:fs');"
+                "const {dirname, join} = require('node:path');"
+                "const {pathToFileURL} = require('node:url');"
                 "const root = process.argv[1];"
-                "tar.extract({file: `${root}/APKINDEX.tar.gz`, cwd: `${root}/cache`,"
-                " filter: (path) => basename(path) === 'APKINDEX'})"
-                ".then(() => console.log(JSON.stringify([readdirSync(`${root}/cache`, {recursive: true}),"
-                " readFileSync(`${root}/cache/APKINDEX`, 'utf8')])));")
+                "const dist = join(dirname(require.resolve('renovate/package.json')), 'dist');"
+                "const load = (path) => import(pathToFileURL(join(dist, path)).href);"
+                "const requests = [];"
+                "const server = createServer((request, response) => {"
+                "  requests.push(request.url);"
+                "  if (request.url !== '/alpine/v3.19/main/x86_64/APKINDEX.tar.gz') {"
+                "    response.statusCode = 404; response.end(); return; }"
+                "  response.end(readFileSync(join(root, 'APKINDEX.tar.gz')));"
+                "});"
+                "server.listen(0, '127.0.0.1', async () => {"
+                "  try {"
+                "    const {GlobalConfig} = await load('config/global.js');"
+                "    GlobalConfig.set({cacheDir: join(root, 'cache')});"
+                "    const {ApkDatasource} = await load('modules/datasource/apk/index.js');"
+                "    const registryUrl = `http://127.0.0.1:${server.address().port}/alpine"
+                "?branch=v3.19&components=main&arch=x86_64`;"
+                "    const result = await new ApkDatasource().getReleases({packageName: 'busybox', registryUrl});"
+                "    console.log(JSON.stringify([requests, result?.releases, result?.homepage]));"
+                "  } finally { server.close(); }"
+                "});")
             result = subprocess.run([shutil.which('node'), '-e', script, str(root)], cwd=REPO,
                                     capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout.strip(), '[["APKINDEX"],"P:busybox\\nV:1.36.1-r0\\n\\n"]')
+            self.assertEqual(
+                result.stdout.strip(),
+                '[["/alpine/v3.19/main/x86_64/APKINDEX.tar.gz"],'
+                '[{"version":"1.36.1-r0","releaseTimestamp":"2023-11-14T22:13:20.000Z"}],'
+                '"https://busybox.net/"]')
 
-    def test_paths_broken_by_overridden_tar_stay_unused(self):
+    def test_paths_broken_by_overridden_tar_are_not_reached_today(self):
         # tar 8 では @yarnpkg/core の tgzUtils と node-gyp の Node ヘッダー展開が動かない。
-        # このリポジトリがどちらも通らない前提が崩れたら、override を見直せるように失敗させる。
-        renovate = REPO / 'node_modules/renovate/dist'
-        imports = set()
-        for path in renovate.rglob('*.js'):
-            text = path.read_text()
-            if '@yarnpkg/core' in text:
-                imports.update(re.findall(r'import\s*([^;]*?)\s*from\s*"@yarnpkg/core"', text))
-        self.assertEqual(imports, {'{ miscUtils, structUtils }'})
-        # node-gyp は re2 の install スクリプトからしか動かないので、スクリプトを実行しない設定を保つ。
-        sources = [REPO / 'mise.toml', *sorted((REPO / '.github').rglob('*.y*ml'))]
-        installs = [(path, line.strip()) for path in sources for line in path.read_text().splitlines()
-                    if re.search(r'\bnpm\s+(ci|install|i)\b', line)]
-        self.assertTrue(installs)
-        for path, line in installs:
-            with self.subTest(file=str(path.relative_to(REPO))):
-                self.assertIn('--ignore-scripts', line)
+        # いまの依存と手順がどちらにも届かないことを、下の 3 点に限って確かめる。
+        # 検出できない崩れ方: 実行時に組み立てた名前での読み込み、@yarnpkg/core の内部からの tgzUtils の利用、
+        # ここで見ていないファイルや手作業での install スクリプトの実行。将来の依存の変更で、
+        # 壊れる経路に届くようになる可能性は否定できない。
+        with self.subTest(check='tar を要求する依存元'):
+            # 依存元が増えたら、その使い方が tar 8 で動くかを確かめ直す。
+            packages = json.loads((REPO / 'package-lock.json').read_text())['packages']
 
+            def dependents(name):
+                return {path for path, package in packages.items()
+                        if name in {**package.get('dependencies', {}),
+                                    **package.get('optionalDependencies', {}),
+                                    **package.get('peerDependencies', {})}}
+
+            self.assertEqual(dependents('tar'), {'node_modules/renovate', 'node_modules/@yarnpkg/core',
+                                                 'node_modules/node-gyp'})
+            self.assertEqual(dependents('@yarnpkg/core'), {'node_modules/renovate'})
+            self.assertEqual(dependents('node-gyp'), {'node_modules/re2'})
+        with self.subTest(check='Renovate からの @yarnpkg/core の読み込み'):
+            # 静的 import・動的 import・require のどれでも、名前を文字列で書いた読み込みを拾う。
+            specifier = re.compile(r'''(["'`])@yarnpkg/core(?:/[^"'`]*)?\1''')
+            allowed = 'import { miscUtils, structUtils } from "@yarnpkg/core";'
+            dist = REPO / 'node_modules/renovate/dist'
+            found = {}
+            for path in dist.rglob('*.js'):
+                text = path.read_text()
+                self.assertNotIn('tgzUtils', text, path)
+                count = len(specifier.findall(text))
+                if count:
+                    found[str(path.relative_to(dist))] = (count, text.count(allowed))
+            self.assertEqual(found, {'modules/manager/npm/extract/yarn.js': (1, 1)})
+        with self.subTest(check='install スクリプトを実行しない設定'):
+            # node-gyp は re2 の install スクリプトからしか動かない。オプションの文字列ではなく、
+            # npm 自身が解釈した ignore-scripts の値を確かめる（--ignore-scripts=false などを通さない）。
+            sources = [path for path in (REPO / 'mise.toml', REPO / 'lefthook.yml',
+                                         *sorted((REPO / 'scripts').iterdir()),
+                                         *sorted((REPO / '.github').rglob('*.y*ml'))) if path.is_file()]
+            command = re.compile(r'''\bnpm\s+(?:ci|install|i|rebuild)\b([^"'\n;&|]*)''')
+            arguments = set()
+            for path in sources:
+                text = path.read_text(errors='ignore')
+                self.assertNotRegex(text, r'(?i)npm_config_ignore_scripts', path)
+                arguments.update(match.strip() for match in command.findall(text))
+            self.assertTrue(arguments)
+            for argument in sorted(arguments):
+                with self.subTest(arguments=argument):
+                    result = subprocess.run(
+                        [shutil.which('npm'), 'config', 'get', 'ignore-scripts', *shlex.split(argument)],
+                        cwd=REPO, capture_output=True, text=True, timeout=60)
+                    self.assertEqual(result.stdout.strip(), 'true', result.stderr)
 
 if __name__ == '__main__':
     unittest.main()
