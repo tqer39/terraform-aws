@@ -1,5 +1,5 @@
 """Exercise parsers and math rendering after security dependency overrides."""
-# cspell:ignore micromark mathHtml cacache minimatch textlintrc lastverified yarnpkg APKINDEX busybox
+# cspell:ignore micromark mathHtml cacache minimatch textlintrc lastverified yarnpkg APKINDEX busybox rimraf EXDEV
 
 import io
 import json
@@ -106,6 +106,34 @@ class DependencyToolsTest(unittest.TestCase):
                 result = run('-e', script, str(root))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.strip(), '[1,["_lastverified"]]')
+
+    def test_mv_moves_directory_across_devices_with_overridden_rimraf(self):
+        # mv 2.1.1 は rimraf ~2.4.0（glob 6 に依存）を要求する。glob を持たない rimraf 2.2.8 に override したので、
+        # mv が rimraf を呼ぶ唯一の経路（別デバイスへのディレクトリ移動）が動き、
+        # パス中の glob 文字を展開しないこと（mv が disableGlob で求める動作）を確かめる。
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ('s*c/sub/y', 's*c/x', 'src/keep'):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(name)
+            script = (
+                "const fs = require('node:fs');"
+                "const {createRequire} = require('node:module');"
+                "const {join} = require('node:path');"
+                "const renovate = createRequire(require.resolve('renovate/package.json'));"
+                "const mv = createRequire(renovate.resolve('bunyan'))('mv');"
+                "const root = process.argv[1];"
+                # rename の EXDEV で、mv はコピーしてから rimraf で移動元を消す経路に入る。
+                "fs.rename = (from, to, callback) => process.nextTick(callback,"
+                " Object.assign(new Error('EXDEV'), {code: 'EXDEV'}));"
+                "mv(join(root, 's*c'), join(root, 'dst'), (error) => {"
+                "  if (error) throw error;"
+                "  console.log(JSON.stringify(fs.readdirSync(root, {recursive: true}).sort()));"
+                "});")
+            result = subprocess.run([shutil.which('node'), '-e', script, str(root)], cwd=REPO,
+                                    capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), '["dst","dst/sub","dst/sub/y","dst/x","src","src/keep"]')
 
     def test_renovate_apk_datasource_extracts_with_overridden_tar(self):
         # tar 8 は API を作り直した版で、tar ^7 を要求する依存元の一部の経路は動かない。
