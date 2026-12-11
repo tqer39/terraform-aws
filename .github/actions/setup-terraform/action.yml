@@ -16,10 +16,10 @@ runs:
   using: composite
   steps:
     - name: Set up Terraform with mise
-      uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       with:
-        version: v2026.11.5
-        sha256: 7a5b051d6f17d335c502f8047a5175cf3103f347d91942771c60da4e302ebcb0
+        version: v2026.12.3
+        sha256: 81d651c94870c76e34958b41ddf9b8ff5fa7aec0bd0a496b2c141c1d1cb75640
         install_args: terraform
 
     - name: Terraform Format
