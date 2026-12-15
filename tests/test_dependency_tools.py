@@ -18,6 +18,17 @@ CLI = REPO / 'node_modules/markdownlint-cli/markdownlint.js'
 
 @unittest.skipUnless(shutil.which('node') and CLI.is_file(), 'Run npm ci first')
 class DependencyToolsTest(unittest.TestCase):
+    def test_css_select_keeps_selecting_with_overridden_css_what(self):
+        # node-html-parser の同梱版だけでは外部 css-what の major 互換性を検証できない。
+        version = json.loads((REPO / 'node_modules/css-what/package.json').read_text())['version']
+        self.assertNotIn('-', version)
+        self.assertGreaterEqual(tuple(map(int, version.split('.'))), (8, 1, 0))
+        result = subprocess.run(
+            [shutil.which('node'), str(REPO / 'tests/fixtures/css-select.cjs'), str(REPO)],
+            cwd=REPO, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['a'], ['wheel', 'zip'])
+
     def test_markdownlint_parses_yaml_and_toml_and_keeps_reporting_errors(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
