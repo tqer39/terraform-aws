@@ -14,7 +14,7 @@
       "css-what": "8.1.0"
     },
     "markdownlint-cli": {
-      "js-yaml": "5.5.0",
+      "js-yaml": "5.6.0",
       "smol-toml": "1.9.1"
     },
     "micromark-extension-math": {
