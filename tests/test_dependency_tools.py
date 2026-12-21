@@ -1,5 +1,5 @@
 """Exercise parsers and math rendering after security dependency overrides."""
-# cspell:ignore micromark mathHtml cacache minimatch textlintrc lastverified yarnpkg APKINDEX busybox rimraf EXDEV
+# cspell:ignore micromark mathHtml cacache minimatch textlintrc lastverified yarnpkg APKINDEX busybox rimraf EXDEV pxjq hqmv
 
 import io
 import json
@@ -117,6 +117,20 @@ class DependencyToolsTest(unittest.TestCase):
                 result = run('-e', script, str(root))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.strip(), '[1,["_lastverified"]]')
+
+    def test_glob_runtime_bundle_ships_fixed_minimatch(self):
+        # glob の既定の入口は minimatch を同梱し、lockfile の minimatch を読まない。Dependabot も同梱版を検知しない。
+        # escape() が `!` を逃がすのは minimatch 11.0.8 以降（GHSA-c859-jr93-m5j4 の修正）なので、
+        # 同梱版が GHSA-cf2h-pxjq-68xw（11.0.7 で修正）と GHSA-hqmv-qgp3-jx75（11.0.8 で修正）の範囲外であることもわかる。
+        script = (
+            "const {createRequire} = require('node:module');"
+            "console.log(JSON.stringify(process.argv.slice(1).map((name) =>"
+            " createRequire(require.resolve(`${name}/package.json`))('glob').escape('!a#b'))));")
+        consumers = ['textlint', 'renovate', 'cacache']
+        result = subprocess.run([shutil.which('node'), '-e', script, *consumers], cwd=REPO,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), ['\\!a#b'] * len(consumers))
 
     def test_mv_moves_directory_across_devices_with_overridden_rimraf(self):
         # mv 2.1.1 は rimraf ~2.4.0（glob 6 に依存）を要求する。glob を持たない rimraf 2.2.8 に override したので、
