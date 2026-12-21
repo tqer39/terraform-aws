@@ -132,27 +132,45 @@ class DependencyToolsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), ['\\!a#b'] * len(consumers))
 
-    def test_renovate_semver_parses_crafted_range_quickly(self):
-        # GHSA-rfgr-cjwv-66j6: 修正前（7.8.5・6.3.1）はこの範囲の解析に約 2 秒かかり、修正版（7.8.6・6.3.2）は数十ミリ秒で終わる。
+    def test_semver_is_fixed_release_of_ghsa_rfgr_cjwv_66j6(self):
+        # GHSA-rfgr-cjwv-66j6（範囲の解析の ReDoS）は 7.8.6・6.3.2 で直った。時間の計測は CI の負荷で揺れるので、
+        # lockfile と導入済みの版・integrity で確かめ、renovate から読む semver は通常の API の結果も確かめる。
+        # renovate 44.223.0 は semver を 7.8.5 に固定するので、package.json の overrides で renovate 配下の
+        # semver@7.8.5 を 7.8.6 にした。npm はキーと範囲が交わる依存すべてに override を当てるので、
+        # renovate の子孫で ^7（7.8.5 を含む範囲）を要求する依存にも効き、renovate を上げても自動では外れない。
+        # renovate を 44.226.3 以降に上げるときは、overrides の "renovate" を消して
+        # npm install --package-lock-only --ignore-scripts で lockfile を作り直し、このテストと npm audit が通れば外せる。
+        fixed = {7: (7, 8, 6), 6: (6, 3, 2)}
+        locked = json.loads((REPO / 'package-lock.json').read_text())['packages']
+        installed = json.loads((REPO / 'node_modules/.package-lock.json').read_text())['packages']
+        paths = sorted(path for path in locked if path.split('node_modules/')[-1] == 'semver')
+        self.assertIn('node_modules/semver', paths)
+        for path in paths:
+            with self.subTest(path=path):
+                version = tuple(map(int, locked[path]['version'].split('.')))
+                self.assertGreaterEqual(version, fixed[version[0]])
+                self.assertEqual(installed[path]['version'], locked[path]['version'])
+                self.assertEqual(installed[path]['integrity'], locked[path]['integrity'])
+                package = json.loads((REPO / path / 'package.json').read_text())
+                self.assertEqual(package['version'], locked[path]['version'])
         script = (
             "const {createRequire} = require('node:module');"
-            "const range = '<' + ' v'.repeat(16000);"
+            "const {dirname, relative} = require('node:path');"
+            "const prefix = 'v'.repeat(1000);"
             "console.log(JSON.stringify(process.argv.slice(1).map((chain) => {"
             "  let load = createRequire(require.resolve('renovate/package.json'));"
             "  for (const name of chain.split('>').filter(Boolean)) load = createRequire(load.resolve(name));"
-            "  const start = performance.now();"
-            "  load('semver').validRange(range);"
-            "  return performance.now() - start;"
+            "  const semver = load('semver');"
+            "  return [relative(process.cwd(), dirname(load.resolve('semver/package.json'))),"
+            "          semver.validRange(`>= ${prefix}1`), semver.satisfies('1.2.3', `>= ${prefix}1`),"
+            "          semver.validRange(prefix), semver.maxSatisfying(['1.2.3', '1.9.0', '2.0.0'], '^1.0.0')];"
             "})));")
-        # renovate 44.223.0 は semver を 7.8.5 に固定する。renovate 44.226.3 以降は 7.8.6 だが、上げると
-        # execa などほかの依存も動くので、package.json の overrides で renovate 配下の semver@7.8.5 だけを 7.8.6 にした。
-        # renovate を 44.226.3 以降に上げたら、その overrides は外す。
-        chains = ['', 'semver-stable']
-        result = subprocess.run([shutil.which('node'), '-e', script, *chains], cwd=REPO,
+        result = subprocess.run([shutil.which('node'), '-e', script, '', 'semver-stable'], cwd=REPO,
                                 capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
-        for chain, elapsed in zip(chains, json.loads(result.stdout)):
-            self.assertLess(elapsed, 500, '>'.join(filter(None, ['renovate', chain, 'semver'])))
+        self.assertEqual(json.loads(result.stdout), [
+            ['node_modules/semver', '>=1.0.0', True, None, '1.9.0'],
+            ['node_modules/semver-stable/node_modules/semver', '>=1.0.0', True, None, '1.9.0']])
 
     def test_mv_moves_directory_across_devices_with_overridden_rimraf(self):
         # mv 2.1.1 は rimraf ~2.4.0（glob 6 に依存）を要求する。glob を持たない rimraf 2.2.8 に override したので、
