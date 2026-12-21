@@ -1,5 +1,5 @@
 """Exercise parsers and math rendering after security dependency overrides."""
-# cspell:ignore micromark mathHtml cacache minimatch textlintrc lastverified yarnpkg APKINDEX busybox rimraf EXDEV pxjq hqmv
+# cspell:ignore micromark mathHtml cacache minimatch textlintrc lastverified yarnpkg APKINDEX busybox rimraf EXDEV pxjq hqmv rfgr cjwv
 
 import io
 import json
@@ -131,6 +131,25 @@ class DependencyToolsTest(unittest.TestCase):
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), ['\\!a#b'] * len(consumers))
+
+    def test_renovate_semver_parses_crafted_range_quickly(self):
+        # GHSA-rfgr-cjwv-66j6: 修正前（7.8.5・6.3.1）はこの範囲の解析に約 2 秒かかり、修正版（7.8.6・6.3.2）は数十ミリ秒で終わる。
+        script = (
+            "const {createRequire} = require('node:module');"
+            "const range = '<' + ' v'.repeat(16000);"
+            "console.log(JSON.stringify(process.argv.slice(1).map((chain) => {"
+            "  let load = createRequire(require.resolve('renovate/package.json'));"
+            "  for (const name of chain.split('>').filter(Boolean)) load = createRequire(load.resolve(name));"
+            "  const start = performance.now();"
+            "  load('semver').validRange(range);"
+            "  return performance.now() - start;"
+            "})));")
+        chains = ['semver-stable']
+        result = subprocess.run([shutil.which('node'), '-e', script, *chains], cwd=REPO,
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for chain, elapsed in zip(chains, json.loads(result.stdout)):
+            self.assertLess(elapsed, 500, '>'.join(filter(None, ['renovate', chain, 'semver'])))
 
     def test_mv_moves_directory_across_devices_with_overridden_rimraf(self):
         # mv 2.1.1 は rimraf ~2.4.0（glob 6 に依存）を要求する。glob を持たない rimraf 2.2.8 に override したので、
