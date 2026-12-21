@@ -1,5 +1,5 @@
 """Exercise parsers and math rendering after security dependency overrides."""
-# cspell:ignore micromark mathHtml cacache minimatch textlintrc lastverified yarnpkg APKINDEX busybox rimraf EXDEV pxjq hqmv rfgr cjwv
+# cspell:ignore micromark mathHtml cacache minimatch textlintrc lastverified yarnpkg APKINDEX busybox rimraf EXDEV pxjq hqmv rfgr cjwv execa
 
 import io
 import json
@@ -144,7 +144,10 @@ class DependencyToolsTest(unittest.TestCase):
             "  load('semver').validRange(range);"
             "  return performance.now() - start;"
             "})));")
-        chains = ['semver-stable']
+        # renovate 44.223.0 は semver を 7.8.5 に固定する。renovate 44.226.3 以降は 7.8.6 だが、上げると
+        # execa などほかの依存も動くので、package.json の overrides で renovate 配下の semver@7.8.5 だけを 7.8.6 にした。
+        # renovate を 44.226.3 以降に上げたら、その overrides は外す。
+        chains = ['', 'semver-stable']
         result = subprocess.run([shutil.which('node'), '-e', script, *chains], cwd=REPO,
                                 capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
