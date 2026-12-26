@@ -41,17 +41,17 @@ jobs:
       # Renovate が OS ごとの版とチェックサムの組を更新できるようにする。
       - name: Linux の mise を準備
         if: runner.os == 'Linux' && runner.arch == 'X64'
-        uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: v2026.11.5
-          sha256: 7a5b051d6f17d335c502f8047a5175cf3103f347d91942771c60da4e302ebcb0
+          version: v2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
 
       - name: macOS の mise を準備
         if: runner.os == 'macOS' && runner.arch == 'ARM64'
-        uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: v2026.11.5
-          sha256: 4f9faebcfac7f8bb1321e697ba7a5ba26f645233aa269741a16482f757bd482e
+          version: v2026.12.13
+          sha256: 45bc384b304cfe832ad24f47f917073bc8d7d61ea60b1a60e8a4c2db1322a7f4
 
       - name: Set up repository
         run: |
