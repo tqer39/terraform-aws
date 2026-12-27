@@ -54,6 +54,9 @@ pre-commit:
       run: mise exec -- shellcheck {staged_files}
     prettier:
       glob: "*.{yml,yaml}"
+      # dev-standards が JSON 形式で生成し、ハッシュ照合で検証する。
+      exclude:
+        - .standards/repository.yml
       run: mise exec -- npx --no-install prettier --check {staged_files}
     actionlint:
       glob: ".github/workflows/*.{yml,yaml}"

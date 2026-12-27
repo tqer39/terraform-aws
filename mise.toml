@@ -6,7 +6,7 @@ actionlint = "1.7.12"
 pinact = "5.0.2"
 shellcheck = "0.11.0"
 terraform = "1.17.1"
-go = "1.27.4"
+go = "1.27.5"
 
 [env]
 _.path = ["{{config_root}}/.standards/cache/bin"]
@@ -28,7 +28,7 @@ description = "Validate all Terraform environments without AWS authentication"
 run = 'PATH="$(mise where terraform):$PATH" bash scripts/validate-terraform.sh'
 
 [tasks."repo:bootstrap"]
-run = ['GOBIN="{{config_root}}/.standards/cache/bin" go install github.com/tqer39/dev-standards/cmd/dev-standards@f71b273f3ce9a64fe13381db3d7dfb9ebd0815f2', "mise run setup"]
+run = ['GOBIN="{{config_root}}/.standards/cache/bin" go install github.com/tqer39/dev-standards/cmd/dev-standards@c670a4870cf2eaac61fac2f686c430808951fdd1', "mise run setup"]
 
 [tasks."repo:format"]
 run = ["terraform fmt -recursive terraform tests/terraform tests/aws-emulator", "npx --no-install prettier --write '.github/**/*.yml' lefthook.yml", "npm run rules:generate"]
