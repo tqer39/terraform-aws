@@ -19,7 +19,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-      deployments: write
     name: Terraform management
     uses: ./.github/workflows/_terraform-aws-management.yml
     with:

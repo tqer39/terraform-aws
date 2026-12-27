@@ -30,7 +30,7 @@ PR では AWS 認証なしで Terraform を静的検証します。
 現行 CI の apply は `main` での手動実行が必要で、実行の有効化設定と plan の差分も条件になります。
 詳細は [デプロイフロー](docs/deploy_flow/README.md)を参照してください。
 
-**ローカルからのデプロイは原則禁止です。**
+**ローカルからのデプロイは、management を除き原則禁止です。**
 GitHub Actions は OIDC で AWS に認証します。認証情報と Terraform state はコミットしません。
 
 ## 構成とドキュメント

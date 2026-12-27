@@ -33,7 +33,8 @@ concurrency:
 env:
   AWS_ACCOUNT_ID: 577523824419
   AWS_ENV_NAME: management
-  OIDC_IAM_ROLE: management-terraform-aws-deploy
+  # 読み取り専用。apply の権限は GitHub Actions に渡さない。
+  OIDC_IAM_ROLE: management-terraform-aws-plan
   CHECK_DIFF: ${{ inputs.CHECK_DIFF || github.event.inputs.CHECK_DIFF || '_true' }}
 
 jobs:
@@ -80,7 +81,6 @@ jobs:
     permissions:
       id-token: write # For aws-actions/configure-aws-credentials
       contents: read # For aws-actions/configure-aws-credentials
-      deployments: write # For bobheadxi/deployments
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -102,31 +102,6 @@ jobs:
           CHECK_DIFF: ${{ env.CHECK_DIFF }}
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
           working-directory: ./terraform/envs/${{ env.AWS_ENV_NAME }}/${{ matrix.directory }}
-
-      - name: Start Deployment
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.CHECK_DIFF == '_false' && env.TF_PLAN_STATUS == 'has-diff'
-        uses: bobheadxi/deployments@648679e8e4915b27893bd7dbc35cb504dc915bc8 # v1.5.0
-        id: deployment
-        with:
-          step: start
-          token: ${{ secrets.GITHUB_TOKEN }}
-          env: ${{ env.AWS_ENV_NAME }}
-
-      - name: Terraform Apply
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.CHECK_DIFF == '_false' && env.TF_PLAN_STATUS == 'has-diff'
-        uses: ./.github/actions/terraform-apply
-        with:
-          working-directory: ./terraform/envs/${{ env.AWS_ENV_NAME }}/${{ matrix.directory }}
-
-      - name: Finish Deployment
-        if: always() && steps.deployment.outputs.deployment_id != ''
-        uses: bobheadxi/deployments@648679e8e4915b27893bd7dbc35cb504dc915bc8 # v1.5.0
-        with:
-          step: finish
-          token: ${{ secrets.GITHUB_TOKEN }}
-          status: ${{ job.status }}
-          env: ${{ steps.deployment.outputs.env }}
-          deployment_id: ${{ steps.deployment.outputs.deployment_id }}
 
   workflow-result-terraform-aws-management:
     runs-on: ubuntu-latest
