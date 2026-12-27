@@ -15,8 +15,11 @@ GitHub Flow で作業ブランチから PR を作成し、検証・レビュー�
 | `main` での手動実行 | plan。`CHECK_DIFF=_false` かつ差分がある場合に apply |
 
 AWS 認証を使うジョブには、リポジトリ変数 `TERRAFORM_EXECUTION_ENABLED=true` が必要です。
-未設定や `false` の場合はスキップします。Markdown だけの変更では、PR・push の Terraform 対象は選択されません。
+未設定や `false` の場合はスキップします。対象のルートがあるのに plan をスキップした push・定期実行・手動実行は、
+検査していないことが分かるように `workflow-result-*` を失敗にします。変更対象がない場合は成功です。
+Markdown だけの変更では、PR・push の Terraform 対象は選択されません。
 手動・定期実行は [デプロイ対象一覧](../../.github/workflows/deploy_pipeline/)に記載されたルートを選択します。
+一覧で `#` から始まる行はコメントです。対象から外したルートは、理由と戻し方をコメントに残します。
 
 ## GitHub Actions での実行
 

@@ -137,6 +137,16 @@ class WorkflowChangesTest(unittest.TestCase):
         self.commit()
         self.select(expected_code=2)
 
+    def test_pipeline_comments_exclude_roots(self):
+        self.write('.github/workflows/deploy_pipeline/management', '# 理由\nbase\n  # base_apne1\n\n')
+        self.commit()
+        self.assertEqual(self.select('schedule', {}), ['base'])
+
+    def test_pipeline_line_with_trailing_text_fails(self):
+        self.write('.github/workflows/deploy_pipeline/management', 'base base_apne1\n')
+        self.commit()
+        self.select('schedule', {}, expected_code=2)
+
     def test_missing_commit_fails_instead_of_skipping(self):
         self.select(event={'before': '1' * 40, 'after': self.base}, expected_code=2)
 
@@ -182,6 +192,16 @@ class WorkflowChangesTest(unittest.TestCase):
             result = subprocess.run(['bash', str(wrapper), 'terraform/envs/management/base',
                                      base, end], cwd=self.root, capture_output=True)
             self.assertEqual(result.returncode, expected, result.stderr)
+
+
+class PortfolioPipelineTest(unittest.TestCase):
+    def test_domains_code_is_kept_but_not_selected(self):
+        current = os.getcwd()
+        self.addCleanup(os.chdir, current)
+        os.chdir(REPO)
+        self.assertEqual(MATRIX.select_matrix('portfolio', 'schedule', {}), [
+            'base_apne1', 'infra_canvas_bedrock', 'terraform_github', 'terraform_vercel', 'time_capsule'])
+        self.assertTrue((REPO / 'terraform/envs/portfolio/domains/main.tf').is_file())
 
 
 class ApplyGateTest(unittest.TestCase):
