@@ -14,7 +14,7 @@ mise run bootstrap
 
 ツールと固有タスクの正本は [.standards/mise.project.toml](../.standards/mise.project.toml) です。
 [mise.toml](../mise.toml) は生成物です。
-`mise run bootstrap` は mise 経由で Go 1.27.4 を取得し、dev-standards 0.4.19 を
+`mise run bootstrap` は mise 経由で Go 1.27.5 を取得し、dev-standards 0.4.57 を
 `.standards/cache/bin` に配置してから既存の `setup` タスクを実行します。
 `mise run setup` は lockfile に従って `npm ci --ignore-scripts` を実行し、
 Lefthook の Git フックを設定します。既存の pre-commit フックは置き換えます。
