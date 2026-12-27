@@ -1,6 +1,10 @@
 base_apne1
 infra_canvas_bedrock
-domains
+# domains は対象から外している（2026-12-27）。
+# 理由: tqer39.dev の DNS は Cloudflare に移り、Route 53 に公開ゾーンが見つからず plan が必ず失敗する。
+# コード（terraform/envs/portfolio/domains）と state は残している。
+# 戻し方: Route 53 に公開ゾーンがあり plan が通ることを確かめてから、次の行の「# 」を消す。
+# domains
 terraform_github
 terraform_vercel
 time_capsule

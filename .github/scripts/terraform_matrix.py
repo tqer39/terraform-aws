@@ -40,7 +40,9 @@ def affects_root(path, root):
 def select_matrix(environment, event_name, event):
     if environment not in ('management', 'portfolio', 'sandbox'):
         raise ValueError('Unknown AWS environment')
-    pipelines = Path(f'.github/workflows/deploy_pipeline/{environment}').read_text().split()
+    lines = Path(f'.github/workflows/deploy_pipeline/{environment}').read_text().splitlines()
+    # 対象から外したルートの理由を、一覧の中にコメントで残せるようにする。
+    pipelines = [line.strip() for line in lines if line.strip() and not line.lstrip().startswith('#')]
     if not pipelines or any(
         not re.fullmatch(r'[A-Za-z0-9_-]+', name) for name in pipelines
     ) or len(pipelines) != len(set(pipelines)):

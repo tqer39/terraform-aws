@@ -149,13 +149,11 @@ jobs:
     needs: [set-matrix, terraform-pr-validation, terraform-aws-portfolio]
     if: always()
     steps:
-      - name: Failure
-        if: >-
-          contains(needs.*.result, 'failure')
-          || contains(needs.*.result, 'cancelled')
-        run: |
-          echo "workflow failure"
-          exit 1
-      - name: Success
-        run: |
-          echo "workflow success"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Report Terraform result
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          PLAN_JOB: terraform-aws-portfolio
+        run: python3 .github/scripts/terraform_result.py
