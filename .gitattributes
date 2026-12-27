@@ -10,6 +10,7 @@ go.sum text eol=lf
 /.codex/hooks.json text eol=lf
 /.github/workflows/dev-standards.yml text eol=lf
 /.github/workflows/dev-standards-version-lag.yml text eol=lf
+/.github/workflows/dev-standards-dependabot-alerts.yml text eol=lf
 /.gitignore -text whitespace=-blank-at-eol
 /.standards/** text eol=lf
 /.standards/gitignore.local -text whitespace=-blank-at-eol
