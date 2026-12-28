@@ -177,6 +177,10 @@ JSON にはファイル名、ルール ID、行の内容が含まれうる。診
   `@security-team` は実際のレビュー担当へ置き換え、ブランチ保護で code owner のレビューを必須にする。
   行内除外は任意のファイルに書けるため、この例だけで全件を機械的に保護できるわけではない。
   全差分で除外コメントも確認する。設定の所有者だけを自動判定する仕組みは今回追加しない。
+- [PROCESS-MAIN-DIRECT-RELEASE](#process-main-direct-release) に従い `main` に直接コミットするリポジトリでは、
+  code owner のレビューを必須にしない。push 前の敵対的レビューと push 後の CI の確認で代える。
+  敵対的レビューでは、上に挙げた設定・除外コメント・検査ワークフローの変更を必ず対象に含め、同じ観点で確認する。
+  Renovate などの PR で変えるときは、その PR の差分レビューで確認する。
 
 ```text
 /.betterleaks.toml @security-team
@@ -193,6 +197,7 @@ mise の環境変数や設定ファイルの指定によっても検査を変え
 base の設定だけを使う方式では、同じ PR で必要になる
 正当な除外が効かず、既存利用先の更新を止めるため、今回はレビューを必須にする方式を採る。
 これは設定変更を技術的に拒否する仕組みではなく、ブランチ保護とレビューの運用が必要となる。
+`main` に直接コミットするリポジトリでは、敵対的レビューと CI の確認の運用が必要となる。
 
 `.betterleaks.toml` で文書の例を除外する場合は、次のように書く。
 
@@ -830,6 +835,9 @@ lockfile のキーや設定の値は、認証情報つきの URL を含むこと
 
 ツールの固定版や共通ルールの採用版を変えるときは、更新先の CLI で
 `dev-standards plan --upgrade` を明示する。通常の `plan` はロックを暗黙に更新しない。
+`plan --upgrade` は、`.standards/mise.project.toml` の `[tools]` に固定した dev-standards の CLI の版も上げる。
+対象は、キー `go:github.com/tqer39/dev-standards/cmd/dev-standards` の値が `x.y.z` のものに限る。
+固定版が実行中の CLI より新しければ止まる。
 保存した変更計画を確認してから適用し、生成物を直接編集しない。
 保守台帳への登録や手動採用から自律保守への切り替えは行わない。
 自律保守を採用済みの場合は、既存の宣言に従って hooks と CI も再生成する。
@@ -871,6 +879,14 @@ mise の固定値や別の環境での成功を根拠にして、成功扱いに
 キャッシュ不一致の警告は検査失敗と扱わない。フォールバックで検査範囲や結果が変わる、
 処理を完了できない、または所要時間の上限を超える場合は失敗として扱う。必要な
 ネイティブキャッシュは、固定した実行系と同じ ABI を使う後段の検証環境で再生成する。
+
+#### Node.js の版（CORE-MISE）
+
+Node.js は 26 系の 26.15.1 以上に固定する。
+26.15.1 より前の 26 系は、`JSON.parse` の脆弱性
+[CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability)（Critical）があるので使わない。
+Node.js 26 には corepack が同梱されない。pnpm などは mise で版を固定して入れ、`corepack enable` に頼らない。
+`check` は Node.js の版がこの決まりに合うかを判定しない。
 
 ## CORE-RENOVATE-GROUPING
 
@@ -938,7 +954,9 @@ Renovate は最初に見つけた設定を使うため、保護ルールだけ�
 dev-standards は利用先の Renovate 設定を自動で書き換えない。
 
 正本の `.standards/mise.project.toml` を更新したら、同じ PR で `dev-standards plan` と `apply` を実行し、
-生成物と状態を揃えてからレビューする。採用版の更新には `plan --upgrade` を使う。
+生成物と状態を揃えてからレビューする。採用版の更新と、ロックに記録されるツールの更新には `plan --upgrade` を使う。
+記録されるのは、`mise-project` では `[tools]` のすべて、ほかのプロファイルでは go とその言語の実行系（`python-uv` は uv も）になる。
+記録されるツールを変えると、通常の `plan` は `lock does not match this CLI bundle` で止まる。
 dev-standards は Renovate 設定を所有せず、書き換えない。
 
 正本の保護ルールは、更新の種類を限定せず `automerge: false` とする。
@@ -950,6 +968,12 @@ dev-standards は Renovate 設定を所有せず、書き換えない。
 64 KiB を超える設定ファイルは `warn` とする。
 glob・正規表現・条件付きルール・manager 固有のオブジェクト設定、例のパス以外のファイル指定などで
 確認できない場合と、必要なルールがない場合も `warn` とする。
+オブジェクト設定のうち `vulnerabilityAlerts` だけは、次の両方を満たせば判定を続ける。
+
+- `enabled` と `automerge` が `false` か未指定である
+- ほかのキーは `description`、`platformAutomerge`、`minimumReleaseAge`、`schedule`、`prCreation` だけにしている
+
+脆弱性の更新ではこの値が `packageRules` より優先されるため、`enabled: true` は保護ルールを打ち消すものとして `warn` にする。
 プリセットの取得・解決や Renovate 全体の設定検証は行わない。プリセットだけで保護する場合も `warn` が残る。
 ルートの両設定ファイルがない場合、`.github/renovate.json(5)`、`.renovaterc`、
 `.renovaterc.json(5)`、`package.json` の Renovate 設定は手動確認の `warn` とする。
@@ -1200,6 +1224,7 @@ GitHub Action や CLI のように、利用先が tag や Release の版を固�
 1. 変更は PR を作らず `main` に直接コミットする。
 2. push の前に、手元の変更（`origin/main..HEAD`）を敵対的レビュー（Codex など）に通す。
    止める指摘がなくなってから push する。
+   検査の設定や除外の変更（[CORE-ACTIONS-SECURITY](#core-actions-security) の一覧）も、code owner のレビューの代わりにここで確認する。
 3. push の後に、`main` の CI（`release.ciWorkflow` の `release.ciJob`）が通ることを確かめる。
    通らなければ直すコミットを足し、2 からやり直す。
 4. 公開は `mise run release -- vX.Y.Z` で行う。先に `--dry-run` で確かめる。
@@ -1357,7 +1382,7 @@ roadmap を読めない、または書き込めない場合は、未反映の内
 
 ### 秘密の値とデプロイの流れを決まった名前と置き場所で扱う
 
-<!-- cspell:words tqer kazokubi quilna -->
+<!-- cspell:words tqer kazokubi quilna omnodi -->
 
 プロダクトの秘密の値（API トークン、OAuth の client secret、webhook の URL など）と、
 それを使うデプロイの流れを、決まった名前と置き場所で扱う。
@@ -1399,13 +1424,34 @@ roadmap を読めない、または書き込めない場合は、未反映の内
 - 権限は `<product>-secrets` の `read_items` だけ。`shared-secrets` は読ませず、`write_items` なども付けない。
 - 期限は付けない（`--expires-in` を渡さない）。1Password CLI の `--expires-in` は 90 日未満しか受け付けないため。
 - 期限が無い代わりに、トークンが漏れたときは作り直して古いものを消し、サービスアカウントが不要になったときは作り直さずに消す。
-  - 漏れたときは、新しいものを待たずに古いサービスアカウントを先に消す。そのあとで作り直し、
-    新しいトークンを「トークンの置き場所」の 3 か所に置く。置き終わるまで Sync は止まる。
+  - 漏れたときは、新しいものを待たずに古いサービスアカウントを先に消す。
+    消した直後に、そのアカウントで読めた値を発行元で失効させる（下の「漏れたトークンで読めた値を入れ替える」）。
+    そのあとで作り直し、新しいトークンを「トークンの置き場所」の 3 か所に置く。置き終わるまで Sync は止まる。
   - 漏れていない作り直し（権限を変えるときなど）は、新しいトークンを 3 か所すべてに置いてから古いものを消す。
   - 作り直しと削除も人の承認 1 回で行う。
 - 作成後に vault の権限は足せない。`<product>-secrets` の vault を先に作り、そのあとでサービスアカウントを作る。
   権限を変えるときも作り直す。
 - サービスアカウントは別のサービスアカウントを作れない。作成は人が手元で 1 回承認して行う。
+
+##### 漏れたトークンで読めた値を入れ替える（PROCESS-SECRETS-DEPLOY）
+
+サービスアカウントを消しても、すでに読み出された値は使える。
+`<product>-secrets` の値はすべて漏れたものとして扱い、次の順で入れ替える。
+
+1. 古いサービスアカウントを消した直後に、`<product>-secrets` の項目を名前で一覧にする。
+2. サービスアカウントの作り直しを待たずに、発行元で古い値を失効させる。
+   Cloudflare のデプロイ用トークン、GitHub App の client secret、webhook の URL などが当たる。
+   `shared-secrets` から写した共通の値も、ここで失効させる。
+   古い値を最後に失効させる「共通の値を入れ替える」の順は、漏れていないときだけ使う。
+3. 新しい値を作り、`<product>-secrets` を更新する。発行元のない値（Cookie の署名の鍵など）も作り直す。
+   共通の値は `shared-secrets` の正本を更新し、写しを持つ全プロダクトの `<product>-secrets` の写しも更新する。
+4. 新しいサービスアカウントのトークンを置いたあとで Sync を流し、すべての配布先が新しい値になったことを確かめる。
+   共通の値を入れ替えたときは、写しを持つ全プロダクトの Sync を流す。
+   発行元のない古い値は、このとき使えなくなる。
+
+失効から Sync の成功までは、その値を使う機能が止まる。共通の値では、写しを持つほかのプロダクトも止まる。
+
+失効と入れ替えが一覧のすべての値で終わるまで、対応を終えたことにしない。
 
 #### トークンの置き場所（PROCESS-SECRETS-DEPLOY）
 
@@ -1501,7 +1547,7 @@ Cloudflare のトークンは役目ごとに分ける。
 #### 共通の値を入れ替える（PROCESS-SECRETS-DEPLOY）
 
 `shared-secrets` の正本だけを更新しても、`<product>-secrets` に写した値は変わらない。
-共通の値は次の順で入れ替える。
+共通の値は次の順で入れ替える。漏れたときは、古い値を先に失効させる（「漏れたトークンで読めた値を入れ替える」）。
 
 1. 新しい値を作り、`shared-secrets` の正本を更新する。
 2. secrets-ops の一覧で写しを持つプロダクトを確かめ、そのすべての `<product>-secrets` の写しを更新する。
@@ -1510,9 +1556,16 @@ Cloudflare のトークンは役目ごとに分ける。
 
 #### 既存のプロダクトの移行（PROCESS-SECRETS-DEPLOY）
 
-リポジトリに 1Password のトークンを置き、デプロイで 1Password から直接読んでいる既存のプロダクト（kazokubi、quilna）は、
-secrets-ops の Sync が動いてから、この決まりに移す。
-それまでは今の形のままでよい。移行は各プロダクトの担当が行う。
+次のリポジトリは、移行が済むまでの猶予として、表のやり方だけを今の形のまま続けてよい。
+
+| リポジトリ | 猶予で認めるやり方 | 移す時期 |
+| --- | --- | --- |
+| kazokubi、quilna | リポジトリに 1Password のトークンを置き、デプロイで 1Password から直接読む | secrets-ops の Sync が動いてから |
+| omnodi | `update-icons.yml` が使う `OP_SERVICE_ACCOUNT_TOKEN` を、omnodi の GitHub Secrets に置く | 別の作業で移す |
+| notifications | `scripts/setup_oauth.py` が、認証情報を手元の `token.pickle` に書き出す | 別の作業で移す |
+
+表にないリポジトリや、表のリポジトリの新しい用途には猶予を認めない。
+移行は各プロダクトの担当が行い、済んだものは表から外す。
 
 #### 人が残る手順（PROCESS-SECRETS-DEPLOY）
 
@@ -1523,6 +1576,7 @@ secrets-ops の Sync が動いてから、この決まりに移す。
 
 - ログイン用の GitHub App の作成の画面での承認（manifest のクリック）
 - サービスアカウントの作成、漏れたときの作り直し、不要になったときの削除の承認
+- サービスアカウントのトークンが漏れたときの、`<product>-secrets` の値の失効と入れ替え
 - 共通の値を `shared-secrets` から `<product>-secrets` へ写すことと、入れ替えのときの写しの更新
 - Terraform の plan を見て apply を承認する
 - terraform-github などの PR のマージ
