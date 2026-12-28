@@ -1,5 +1,5 @@
 [tools]
-node = "24.24.0"
+node = "26.15.1"
 lefthook = "2.3.3"
 uv = "0.14.0"
 actionlint = "1.7.12"
