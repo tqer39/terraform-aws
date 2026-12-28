@@ -206,8 +206,8 @@ class PortfolioPipelineTest(unittest.TestCase):
 
 class ApplyGateTest(unittest.TestCase):
     def test_apply_requires_explicit_manual_main_and_diff(self):
-        # Evaluate the actual restricted expression used by all three workflows.
-        for account in ('management', 'portfolio', 'sandbox'):
+        # Evaluate the actual restricted expression used by the workflows that can apply.
+        for account in ('portfolio', 'sandbox'):
             workflow = (REPO / f'.github/workflows/_terraform-aws-{account}.yml').read_text()
             condition = workflow.split('- name: Terraform Apply\n        if: ', 1)[1].split('\n', 1)[0]
             for event, ref, check, status, expected in (
@@ -229,6 +229,17 @@ class ApplyGateTest(unittest.TestCase):
             self.assertIn(f'needs: [set-matrix, terraform-pr-validation, terraform-aws-{account}]', workflow)
             caller = (REPO / f'.github/workflows/terraform-aws-{account}-diff-check.yml').read_text()
             self.assertIn('CHECK_DIFF: "_true"', caller)
+
+    def test_management_is_plan_only(self):
+        workflow = (REPO / '.github/workflows/_terraform-aws-management.yml').read_text()
+        self.assertIn('OIDC_IAM_ROLE: management-terraform-aws-plan\n', workflow)
+        self.assertIn('uses: ./.github/actions/terraform-plan', workflow)
+        self.assertNotIn('terraform-apply', workflow)
+        self.assertNotIn('terraform-aws-deploy', workflow)
+        self.assertNotIn('deployments: write', workflow)
+        caller = (REPO / '.github/workflows/terraform-aws-management-diff-check.yml').read_text()
+        self.assertIn('CHECK_DIFF: "_true"', caller)
+        self.assertNotIn('deployments: write', caller)
 
 
 if __name__ == '__main__':

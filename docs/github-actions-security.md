@@ -17,6 +17,7 @@
   audience を `sts.amazonaws.com` に限定します。PR がワークフローを書き換えても AWS 側で拒否するためです。
   この防御は信頼ポリシーを AWS に反映してから有効になります。
 - 定期差分チェックの呼び出し元は、再利用ワークフローに必要な OIDC と deployments 権限をジョブ単位で渡します。
+  apply をしない management には deployments 権限を渡しません。
 - Secrets Manager のテストは `main` の手動実行に限定し、シークレットの値をログに出しません。
 - ライセンス更新用の GitHub App トークンは、このリポジトリの contents と pull requests の書き込みに限定します。
   実行対象は `main` です。
@@ -53,7 +54,9 @@ PR の plan コメントを廃止したため、投稿用の tfcmt は実行し�
 固定は上流の参照先の差し替えを防ぎますが、選択したコード自体の安全性を保証しません。
 mise が取得するツール、個人の環境で導入する追加ツール、ホストイメージ、外部 provider は別途レビューが必要です。
 AWS の IAM 信頼ポリシー、GitHub のブランチ保護、レビュー必須設定は実環境でも確認してください。
-management のデプロイロールは現在のルート構成で無効化されており、Secrets Manager 用のロール定義もこのリポジトリでは確認できません。
+management の差分検査は、`terraform/envs/management/base` で管理する読み取り専用ロールを使います。
+以前のデプロイロール `management-terraform-aws-deploy` はコードの管理対象外です。
+Secrets Manager 用のロール定義もこのリポジトリでは確認できません。
 これらの既存ロールにも subject と audience の制限を別途反映する必要があります。
 IAM の排他的なポリシー接続を使用する環境は、対応する AWS provider 5.72.0 に固定しています。
 `mise run terraform-validate` で、全環境の初期化と validate を AWS 認証なしで実行できます。

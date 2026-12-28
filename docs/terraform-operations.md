@@ -25,7 +25,7 @@
 実行ロールには、このオブジェクトへの `s3:GetObject`、`s3:PutObject`、
 `s3:DeleteObject` 権限が必要です。
 portfolio と sandbox の実行ロールは既存の `s3:*` 権限で対応しています。
-management の IAM ポリシーはこのリポジトリの管理対象外のため、利用前に権限を確認してください。
+management の plan 用ロールは、ロック用のオブジェクトにだけ書き込めます。
 詳細は [S3 backend の公式ドキュメント](https://developer.hashicorp.com/terraform/language/backend/s3)を参照してください。
 
 すでに初期化した作業ディレクトリでは、対象環境の AWS 認証を用意して
@@ -73,7 +73,7 @@ mise exec -- aws-vault exec "$TF_AWS_PROFILE" -- terraform -chdir="$TF_ROOT" ini
 mise exec -- aws-vault exec "$TF_AWS_PROFILE" -- terraform -chdir="$TF_ROOT" plan
 ```
 
-**ローカルからのデプロイは原則禁止です。** apply は [GitHub Actions の手順](deploy_flow/README.md)に従います。
+**ローカルからのデプロイは、management を除き原則禁止です。** apply は [GitHub Actions の手順](deploy_flow/README.md)に従います。
 import・destroy・state の変更も通常の検証には含めません。必要な場合は対象と手順を別途確認してください。
 
 ## 新しい環境・ルートの追加
