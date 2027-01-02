@@ -25,10 +25,10 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Terraform with mise
-        uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: v2026.11.5
-          sha256: 7a5b051d6f17d335c502f8047a5175cf3103f347d91942771c60da4e302ebcb0
+          version: v2026.12.19
+          sha256: 0ac81ba56d0b4fbe8830b1baf795ff40f98cde7ee930433d6b377f94dabad238
           install_args: terraform
 
       - name: Check platform checksums without pushing PR code
